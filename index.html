@@ -1,5 +1,5 @@
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#C62828"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="اينشتاين"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Einstufungstest Pluspunkt Deutsch B1 | أكاديمية اينشتاين</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -215,4 +215,5 @@ async function submitExam(){
   $('rev').innerHTML=h;window.scrollTo(0,0)}
 if(location.hash==='#demo-exam'){studentName='أحمد محمد';studentCode='DEMO-1';showExam();for(let i=0;i<5;i++){if(Q[i].type!=="text")document.querySelector('input[name=q'+i+'][value="'+Q[i].answer+'"]').checked=true}upd();window.scrollTo(0,0)}
 if(location.hash==='#demo-result'){studentName='أحمد محمد';studentCode='DEMO-1';showExam();Q.forEach((q,i)=>{if(q.type==="text")return;if(i<8)document.querySelector('input[name=q'+i+'][value="'+(q.answer+1)%q.options.length+'"]').checked=true;else document.querySelector('input[name=q'+i+'][value="'+q.answer+'"]').checked=true});upd();submitExam()}
+if('serviceWorker'in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}
 </script></body></html>
