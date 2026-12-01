@@ -53,7 +53,7 @@ button.b:disabled{opacity:.6;cursor:wait}
 <section class="card" id="login"><h1>Einstufungstest Pluspunkt Deutsch B1</h1><p class="sub">اختبار تحديد المستوى · 40 سؤال اختيار من متعدد. اكتب اسمك وكود الدخول لبدء الامتحان. الكود يُستخدم مرة واحدة فقط.</p>
 <label class="f">الاسم الكامل</label><input id="name" class="t" placeholder="مثال: أحمد محمد">
 <label class="f">كود الدخول</label><input id="code" class="t" placeholder="ـــ" dir="ltr" style="text-align:right">
-<div class="hint">40 سؤالًا · التصحيح تلقائي للاختياري فقط · النتيجة والمستوى يظهران فور التسليم</div><div class="hint" style="background:#FDECEC;border-color:#C6282855;color:#8E1B1B;margin-top:10px"><b>⚠️ تنبيه قبل البدء:</b> محاولات النسخ وتصوير الشاشة والخروج من صفحة الامتحان بتتسجل. أي خروج من صفحة الامتحان (تغيير التبويب أو التطبيق) يلغي الامتحان فورًا ويسلّم إجاباتك لحد وقتها، ولا يمكن الرجوع إليه.</div>
+<div class="hint">40 سؤالًا · التصحيح تلقائي للاختياري فقط · النتيجة والمستوى يظهران فور التسليم</div><div class="hint" style="background:#FDECEC;border-color:#C6282855;color:#8E1B1B;margin-top:10px"><b>⚠️ تنبيه قبل البدء:</b> محاولات النسخ وتصوير الشاشة والخروج من صفحة الامتحان بتتسجل. لو خرجت من الامتحان أكتر من 5 دقايق، بيتسلّم تلقائيًا بالإجابات اللي كتبتها لحد وقتها.</div>
 <button class="b" id="startBtn" onclick="start()">ابدأ الامتحان</button><div class="err" id="err"></div></section>
 <section class="hide" id="exam"><div class="card"><div class="pt"><span id="who"></span><span id="cnt" dir="ltr">0 / 40</span></div><div class="prog"><i id="bar"></i></div></div>
 <div class="card" id="qs"></div><button class="b" id="subBtn" onclick="trySubmit()">إنهاء وتسليم الإجابات</button></section>
@@ -84,17 +84,27 @@ async function api(payload,keep){
   }
   return{ok:false,error:"network"}
 }
-function logEvent(kind){api({action:"event",name:studentName,code:studentCode,event:kind,at:new Date().toISOString()})}
+function pendGet(){try{return JSON.parse(localStorage.getItem("exPend")||"[]")}catch(x){return[]}}
+function pendSet(a){try{localStorage.setItem("exPend",JSON.stringify(a))}catch(x){}}
+async function sendKeep(p){const r=await api(p,true);if(!r||r.error==="network"){const a=pendGet();a.push(p);pendSet(a.slice(-40));return false}return true}
+async function flushPend(){const a=pendGet();if(!a.length)return;pendSet([]);for(const p of a){await sendKeep(p)}}
+setInterval(()=>{if(!document.hidden)flushPend()},6000);
+window.addEventListener("online",flushPend);
+const evCount={};
+function logEvent(kind){evCount[kind]=(evCount[kind]||0)+1;sendKeep({action:"event",name:studentName,code:studentCode,event:kind,count:evCount[kind],at:new Date().toISOString()})}
 let warnTimer=null,lastPS=0;
-function warn(msg){
+function warn(msg,auto){
   let w=document.getElementById("warnBox");
   if(!w){w=document.createElement("div");w.id="warnBox";w.setAttribute("role","alert");
-    w.style.cssText="position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:99999;max-width:92vw;background:#8E1B1B;color:#fff;border:2px solid #F4B400;border-radius:14px;padding:14px 22px;font:700 16px Cairo,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);text-align:center;direction:rtl";
-    document.body.appendChild(w)}
-  w.textContent="\u26A0\uFE0F "+msg;w.style.display="block";
-  clearTimeout(warnTimer);warnTimer=setTimeout(()=>{w.style.display="none"},5000);
+    w.style.cssText="position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;width:92vw;max-width:520px;background:#8E1B1B;color:#fff;border:2px solid #F4B400;border-radius:14px;padding:14px 16px;font:700 16px Cairo,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);text-align:center;direction:rtl;display:none;box-sizing:border-box";
+    w.innerHTML='<span id="warnTxt"></span><button id="warnX" type="button" aria-label="إغلاق" style="display:block;margin:10px auto 0;background:#F4B400;color:#4a1010;border:0;border-radius:10px;padding:8px 26px;font:800 15px Cairo,sans-serif;cursor:pointer">حسنًا</button>';
+    document.body.appendChild(w);
+    document.getElementById("warnX").addEventListener("click",()=>{w.style.display="none";clearTimeout(warnTimer)});
+  }
+  document.getElementById("warnTxt").textContent="\u26A0\uFE0F "+msg;w.style.display="block";
+  clearTimeout(warnTimer);if(auto)warnTimer=setTimeout(()=>{w.style.display="none"},auto);
 }
-const MSG_SS="تم تسجيل محاولة أخذ سكرين شوت",MSG_CP="تم تسجيل محاولة نسخ",MSG_LV="تم تسجيل خروجك من الصفحة";
+const MSG_SS="تم تسجيل محاولة أخذ سكرين شوت",MSG_CP="تم تسجيل محاولة نسخ",MSG_LV="تم تسجيل خروجك من صفحة الامتحان";
 const lastK={};
 function live(){return !done&&!!studentCode&&!$('exam').classList.contains('hide')}
 function hit(kind,msg){if(!live())return;const t=Date.now();if(t-(lastK[kind]||0)<1500)return;lastK[kind]=t;logEvent(kind);warn(msg)}
@@ -119,36 +129,13 @@ function onCopy(e){if(!live())return;e.preventDefault();try{e.clipboardData&&e.c
 });
 document.addEventListener("selectstart",e=>{if(!live())return;const n=e.target&&(e.target.nodeType===1?e.target:e.target.parentElement);if(n&&n.closest&&n.closest("textarea,input.t"))return;e.preventDefault()},true);
 document.addEventListener("click",()=>{try{window.focus()}catch(x){}},true);
-let leftAt=false,lvT=0,cancelled=false;
-const COARSE=(window.matchMedia&&matchMedia("(pointer:coarse)").matches)||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||"");
-function pendGet(){try{return JSON.parse(localStorage.getItem("exPend")||"[]")}catch(x){return[]}}
-function pendSet(a){try{localStorage.setItem("exPend",JSON.stringify(a))}catch(x){}}
-async function sendKeep(p){const r=await api(p,true);if(!r||r.error==="network"){const a=pendGet();a.push(p);pendSet(a);return false}return true}
-async function flushPend(){const a=pendGet();if(!a.length)return;pendSet([]);for(const p of a){await sendKeep(p)}}
-setInterval(()=>{if(!document.hidden)flushPend()},6000);
-window.addEventListener("online",flushPend);
-function cancelUI(){
-  if(document.getElementById("cxBox"))return;
-  const o=document.createElement("div");o.id="cxBox";o.setAttribute("role","alertdialog");
-  o.style.cssText="position:fixed;left:0;top:0;right:0;bottom:0;z-index:100000;background:#fff;display:flex;align-items:center;justify-content:center;padding:20px;direction:rtl;font-family:Cairo,sans-serif;overflow:auto";
-  o.innerHTML='<div style="max-width:440px;width:100%;text-align:center;border-top:8px solid #C62828;box-shadow:0 14px 40px rgba(0,0,0,.25);border-radius:18px;padding:28px 22px;background:#fff"><div style="font-size:46px">\u26D4</div><div style="font-size:24px;font-weight:800;color:#8E1B1B;margin:8px 0 10px">تم إلغاء الامتحان</div><div style="font-size:16px;line-height:1.9;color:#333">لقد خرجت من صفحة الامتحان، وتم تسجيل ذلك وتسليم إجاباتك حتى هذه اللحظة.<br>لا يمكن العودة إلى الامتحان بنفس الكود.<br><b>برجاء التواصل مع المدرس.</b></div></div>';
-  document.body.appendChild(o);try{window.scrollTo(0,0)}catch(x){}
-}
-function cancelExam(){
-  if(cancelled||done)return;cancelled=true;done=true;clearInterval(hbT);
-  const answers=collect();let s=0;
-  Q.forEach((q,i)=>{if(q.type!=="text"&&answers[i]===q.answer)s++});
-  try{localStorage.setItem("exCx_"+studentCode,"1")}catch(x){}
-  cancelUI();
-  const at=new Date().toISOString();
-  sendKeep({action:"event",name:studentName,code:studentCode,event:"leave-page",at:at});
-  sendKeep({action:"submit",name:studentName,code:studentCode,answers:answers,score:s,graded:GRADED,at:at});
-  try{$('exam').classList.add('hide');$('pill').textContent='أُلغي الامتحان'}catch(x){}
-}
-function away(){if(!live()||leftAt)return;leftAt=true;lvT=Date.now();cancelExam()}
-function back(){if(cancelled){cancelUI();flushPend()}}
+let leftAt=false,lvT=0,lvTO=null;
+const AWAY_LIMIT=5*60*1000;
+function away(){if(!live()||leftAt)return;leftAt=true;lvT=Date.now();logEvent("leave-page");clearTimeout(lvTO);lvTO=setTimeout(()=>{if(leftAt&&live())autoSubmitAway()},AWAY_LIMIT)}
+function back(){if(!leftAt)return;leftAt=false;clearTimeout(lvTO);if(!live())return;if(Date.now()-lvT>AWAY_LIMIT){autoSubmitAway()}else warn(MSG_LV)}
+function autoSubmitAway(){if(!live())return;logEvent("auto-submit-away");submitExam().then(()=>warn("اتسلّم الامتحان تلقائيًا لأنك غبت من صفحة الامتحان أكتر من 5 دقايق",12000))}
 document.addEventListener("visibilitychange",()=>{if(document.hidden)away();else back()});
-if(!COARSE)window.addEventListener("blur",away);
+if(!((window.matchMedia&&matchMedia("(pointer:coarse)").matches)||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||"")))window.addEventListener("blur",away);
 window.addEventListener("focus",back);
 window.addEventListener("pagehide",away);
 window.addEventListener("pageshow",back);
@@ -159,7 +146,6 @@ document.addEventListener("touchstart",e=>{if(!live())return;if(e.touches&&e.tou
 ["touchend","touchmove","touchcancel"].forEach(t=>document.addEventListener(t,lpClear,{capture:true,passive:true}));
 document.addEventListener("freeze",away);
 async function start(){
-  try{const _c=$('code').value.trim().toUpperCase();if(_c&&localStorage.getItem('exCx_'+_c)){$('err').textContent='تم إلغاء امتحانك ولا يمكن الدخول بنفس الكود. برجاء التواصل مع المدرس.';return}}catch(x){}
   const n=$('name').value.trim(),c=$('code').value.trim().toUpperCase(),e=$('err');
   if(!n){e.textContent='من فضلك اكتب اسمك';return}
   if(!c){e.textContent='من فضلك اكتب كود الدخول';return}
@@ -171,7 +157,7 @@ async function start(){
     if(!r.ok&&r.error==='used'){
       const z=await api({action:"resume",name:n,code:c});
       if(z.ok){studentName=z.name||n;studentCode=c;showExam();restore(z.answers||[]);return}
-      if(z.error==='finished'){e.textContent='تم إلغاء امتحانك أو تسليمه سابقًا ولا يمكن الدخول بنفس الكود. برجاء التواصل مع المدرس.';$('startBtn').disabled=false;$('startBtn').textContent='ابدأ الامتحان';return}
+      if(z.error==='finished'){e.textContent='تم تسليم امتحانك تلقائيًا بعد غياب أكتر من 5 دقايق. النتيجة: '+z.score+' / '+z.of+' ('+z.level+')';$('startBtn').disabled=false;$('startBtn').textContent='ابدأ الامتحان';return}
     }
     if(!r.ok){e.textContent=r.error==='used'?'الكود مُستخدم بالفعل':r.error==='closed'?'الامتحان مغلق حاليًا':r.error==='network'?'تعذّر الاتصال بالإنترنت أو بالخادم. تأكد من الاتصال وافتح الامتحان من الرابط داخل متصفح Safari أو Chrome ثم حاول مرة أخرى':'الكود غلط، برجاء التواصل مع المدرس';$('startBtn').disabled=false;$('startBtn').textContent='ابدأ الامتحان';return}
   }
@@ -190,10 +176,10 @@ function collect(){return Q.map((q,i)=>{
   const r=document.querySelector('input[name=q'+i+']:checked');return r?+r.value:-1})}
 function restore(a){Q.forEach((q,i)=>{const v=a[i];if(v===undefined||v===null)return;
   if(q.type==="text"){const t=document.querySelector('textarea[name=q'+i+']');if(t)t.value=v}
-  else if(v>=0){const r=document.querySelector('input[name=q'+i+'][value="'+v+'"]');if(r)r.checked=true}});upd();warn("تم استرجاع إجاباتك، كمّل من حيث وقفت")}
+  else if(v>=0){const r=document.querySelector('input[name=q'+i+'][value="'+v+'"]');if(r)r.checked=true}});upd();warn("تم استرجاع إجاباتك، كمّل من حيث وقفت",6000)}
 let hbT=null,lastHb=0;
 async function hb(){if(done||!ENDPOINT)return;lastHb=Date.now();const r=await api({action:"hb",name:studentName,code:studentCode,answers:collect()});
-  if(r&&r.error==='finished'&&!done){done=true;clearInterval(hbT);$('exam').classList.add('hide');$('login').classList.remove('hide');$('err').textContent='تم إلغاء امتحانك. برجاء التواصل مع المدرس.'}}
+  if(r&&r.error==='finished'&&!done){done=true;clearInterval(hbT);$('exam').classList.add('hide');$('login').classList.remove('hide');$('err').textContent='تم تسليم امتحانك تلقائيًا بعد غياب أكتر من 5 دقايق.'}}
 function upd(){let d=0;Q.forEach((q,i)=>{
   if(q.type==="text"){const t=document.querySelector('textarea[name=q'+i+']');if(t&&t.value.trim())d++}
   else{const r=document.querySelector('input[name=q'+i+']:checked');if(r)d++;document.querySelectorAll('input[name=q'+i+']').forEach(x=>x.parentElement.classList.toggle('sel',x.checked))}});
@@ -209,7 +195,7 @@ function trySubmit(){if(done)return;const n=unansweredCount();if(!n){submitExam(
   document.getElementById("cfmBack").onclick=()=>o.remove();
   document.getElementById("cfmGo").onclick=()=>{o.remove();submitExam()}}
 async function submitExam(){
-  if(done)return;done=true;clearInterval(hbT);
+  if(done)return;done=true;clearInterval(hbT);clearTimeout(lvTO);leftAt=false;
   $('subBtn').disabled=true;$('subBtn').textContent='جارٍ التسليم...';
   const answers=Q.map((q,i)=>{
     if(q.type==="text"){const t=document.querySelector('textarea[name=q'+i+']');return t?t.value.trim():""}
